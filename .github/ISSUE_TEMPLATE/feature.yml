@@ -1,0 +1,31 @@
+name: Feature Request
+description: Propose a new platform capability
+title: "[Feature] "
+body:
+  - type: textarea
+    id: objective
+    attributes:
+      label: Objective
+      description: What capability should be implemented?
+    validations:
+      required: true
+
+  - type: textarea
+    id: requirements
+    attributes:
+      label: Technical Requirements
+    validations:
+      required: true
+
+  - type: textarea
+    id: security
+    attributes:
+      label: Security Considerations
+      description: Permissions, sensitive data and security risks.
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria
+    validations:
+      required: true
