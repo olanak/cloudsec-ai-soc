@@ -1,7 +1,9 @@
 # CloudSec AI SOC
-**Master Project Blueprint 1.0 · Olana Kenea Lemesa · 27 December 2026**
+**Master Project Blueprint 1.1 · Olana Kenea Lemesa · 2 January 2027**
 
 Build a cloud security platform that can explain a finding, show the evidence, propose a bounded change and verify the outcome after a human approves it. Start with a working simulator. Prove the same design with the existing Azure lab and selected AWS and Google Cloud fixtures.
+
+**Product v1.0 scope.** Collect endpoint alerts through a generic, read-only SIEM interface. Wazuh is the first implementation. Native cloud collection and the offline demo must still work when no SIEM is connected. Microsoft Sentinel and Splunk are post-v1.0 options.
 
 ## 01 / Start here
 
@@ -22,7 +24,7 @@ The working assumption is 15 focused hours a week. Sixteen weeks gives 240 hours
 |---|---|---:|
 | Week 2 • v0.1 | Connect the simulator in the UI and inspect two resources | 30 |
 | Week 4 • v0.2 | Replay events and explain three tested detections | 60 |
-| Week 6 • v0.3 | Investigate an Azure lab event, with a replay fallback | 90 |
+| Week 6 • v0.3 | Investigate Azure activity and correlate Wazuh endpoint evidence in replay | 90 |
 | Week 8 • v0.4 | Produce an AI-assisted case report linked to evidence | 120 |
 | Week 10 • v0.5 | Compare three providers using one control and one interface | 150 |
 | Week 12 • v0.6 | Approve, execute and verify a simulated change | 180 |
@@ -74,7 +76,7 @@ Start with in-process calls and versioned events. Persist state changes and pend
 | Security | Network exposure, storage and role changes | Vulnerability, secrets, IaC, forensic and cost analysis |
 | Compliance | One illustrative evidence mapping | NIS2, DORA, GDPR, ISO 27001, CIS, NIST and custom controls |
 | AI | Deterministic stub and one real model adapter | Local Ollama, hosted models and alternative providers |
-| Integration | Local report export | Sentinel, Wazuh, GitHub, Jira, ServiceNow, Teams or Slack |
+| Integration | Local report export, generic SIEM interface and Wazuh | Microsoft Sentinel, Splunk, GitHub, Jira, ServiceNow, Teams or Slack |
 
 **Option C in practice.** Ship trusted, bundled Python plugins first. Give them the same contract tests that a future SDK would publish. Later discover approved packages through entry points. Treat executable third-party plugins as privileged software. Require provenance checks, dependency review, isolation, constrained network access and a rollback path before offering installation. A manifest is metadata and cannot grant permissions.
 
@@ -116,6 +118,23 @@ Illustrative manifest for our first implementation
 
 **First API surface.** Use GET /v1/plugins, POST /v1/connections/test, POST /v1/connections, POST /v1/syncs, GET /v1/resources and GET /v1/findings. Add POST /v1/cases, GET /v1/cases/{id}, POST /v1/plans/{id}/decisions and GET /v1/audit. Scope every lookup. Return a trace ID for failures. CLI commands should reuse these endpoints. Never expose a general command runner.
 
+### SIEM integration contract for v1.0
+
+A cloud firewall change shows what traffic a rule permits. An endpoint login alert supplies a separate observation about what happened on the host. An analyst needs both sources to evaluate the sequence. Keep each observation traceable and state what remains uncertain.
+
+| Boundary | Required behavior |
+|---|---|
+| Generic read port | Declare `alerts.read`. Implement `test_connection()`, `health()` and `list_alerts(scope, start_utc, end_utc, cursor, limit)`. Return normalized alerts, a next cursor, completeness and warnings. |
+| Wazuh adapter | Read a bounded set of alerts from a local Wazuh lab with a scoped, read-only identity. Support replay of sanitized Wazuh JSON through the same mapper. Keep provider field names and queries inside the adapter. |
+| Plugin Center | Configure a named source, mode, verified endpoint and credential reference for live reads or a bundled fixture for replay. Test, enable, sync and disable it. Show last successful sync, freshness, errors and scope. |
+| Evidence store | Preserve source, connection, native alert ID, rule ID, original severity, normalized severity, UTC time, host or agent ID, relevant IP and actor when available, and a restricted source reference. Missing fields remain unknown. |
+| Reliability | Deduplicate by scoped connection and native alert identity. Persist a cursor only after its page is stored. Quarantine malformed records. Distinguish an empty result from unavailable, stale or partial data. |
+| Authorization | Validate scope server-side and verify TLS for network reads. Treat alert text as untrusted. Redact sensitive fields before display, export or AI use. No SIEM write-back, active response or model access to credentials. |
+
+**Release evidence.** Run the same contract tests against a fake SIEM and the Wazuh adapter. Show a successful read from an authorized Wazuh lab, preserve a sanitized sample and repeat the investigation offline. The reviewer must be able to reproduce the case without running Wazuh. A fixture-only build is a preview until the lab read is verified. Record cloud and endpoint modes separately.
+
+**Later integrations.** Add Microsoft Sentinel when a workflow needs native incident context and Splunk when an existing deployment supplies a concrete search use case. Each adapter must pass the shared contract tests without changes to the investigation engine. Neither is required to ship v1.0.
+
 ### Canonical records
 
 | Record | Minimum information |
@@ -154,7 +173,7 @@ Work in sequence. Each week ends with a demonstration and a short explanation. T
 - [ ] W01.1 Create the feature branch, first story, issue template and scope statement from the opening session.
 - [ ] W01.2 Write ADR 001 for the modular monolith and sketch the data flow. Define analyst, approver, operator and executor permissions.
 - [ ] W01.3 Set up Python, locked dependencies, FastAPI health route, pytest, Ruff, mypy and GitHub Actions. Ignore secrets and local state.
-- [ ] W01.4 Define the manifest, resource key and mock provider protocol. Add tests for an invalid manifest and a successful two-resource fixture.
+- [ ] W01.4 Define the manifest, resource key and mock provider protocol. Add tests for an invalid manifest and a successful two-resource fixture. Define the generic SIEM read port and a fake alert source for contract tests.
 - [ ] W01.5 Acceptance — A clean checkout can run the health check and tests. An incompatible contract is rejected before loading.
 
 **Interview** — Why can the provider depend on core types while the reverse creates a problem?
@@ -166,20 +185,20 @@ Work in sequence. Each week ends with a demonstration and a short explanation. T
 - [ ] W02.1 Boot UI, API and PostgreSQL through Compose with a local-only profile. Create the first migration.
 - [ ] W02.2 List bundled plugins and render the scenario selector from the manifest. Show form errors and loading states.
 - [ ] W02.3 Implement test connection, save, sync and inventory views. Include a CLI inventory command using the same API.
-- [ ] W02.4 Disable a connection and handle a failed test. Add a browser test for connect, refresh and disable.
+- [ ] W02.4 Disable a connection and handle a failed test. Add a browser test for connect, refresh and disable. Expose SIEM source configuration and connection health using the fake adapter.
 - [ ] W02.5 Acceptance — Baseline displays two resources after reload. A repeated sync creates no duplicates. Disable prevents the next sync.
 
 **Interview** — Which validation would still run if someone bypassed the UI?
 
-### W03 · Replay and evidence
+### W03 · Replay and Wazuh evidence
 
 **Learn** — Distinguish event time from collection time and design idempotent ingestion.
 
 - [ ] W03.1 Define a versioned scenario format containing scope, timestamps, redacted inputs and expected results kept outside the agent context.
 - [ ] W03.2 Create baseline, unrestricted SSH and corrected fixtures. Normalize UTC timestamps and preserve source IDs.
-- [ ] W03.3 Implement file replay, cursor handling and deduplication. Preserve original provenance across retries.
+- [ ] W03.3 Implement file replay, cursor handling and deduplication. Preserve original provenance across retries. Map sanitized Wazuh alerts into the shared evidence model.
 - [ ] W03.4 Inject a duplicate, a late arrival, a forbidden page and a malformed event. Display partial collection visibly.
-- [ ] W03.5 Acceptance — Replay twice produces the same event IDs. Missing pages show incomplete coverage and a malformed item is quarantined.
+- [ ] W03.5 Acceptance — Replay twice produces the same event IDs. Missing pages show incomplete coverage and a malformed item is quarantined. The fake and Wazuh replay adapters pass the same contract tests.
 
 **Interview** — When can the same native event ID occur in two accounts?
 
@@ -207,15 +226,15 @@ Work in sequence. Each week ends with a demonstration and a short explanation. T
 
 **Interview** — Why can a successful identity check coexist with incomplete telemetry?
 
-### W06 · Azure WAF case
+### W06 · Azure WAF and Wazuh investigations
 
 **Learn** — Use KQL and time correlation to reconstruct a defensible incident timeline.
 
 - [ ] W06.1 Keep the Azure lab separate. Record its revision, enabled diagnostic destinations, budget cap, owner and cleanup steps before deployment.
-- [ ] W06.2 Identify the actual tables and fields in the lab. Save a time-bounded query for WAF decisions and request identifiers.
-- [ ] W06.3 Correlate a harmless lab test event with gateway access records and available application logs. Record confidence and gaps.
+- [ ] W06.2 Identify the actual tables and fields in the lab. Save a time-bounded query for WAF decisions and request identifiers. Connect a read-only Wazuh lab through the Plugin Center and save a sanitized alert sample.
+- [ ] W06.3 Correlate a harmless lab test event with gateway access records and available application logs. Record confidence and gaps. In a separate case, correlate a cloud rule change with a Wazuh login alert using S11.
 - [ ] W06.4 Display an ordered case timeline, source links and outcome. Tear down temporary lab resources and check for leftovers.
-- [ ] W06.5 Acceptance — The report distinguishes a blocked request from application access. Tag the run live or replay and record teardown evidence if used.
+- [ ] W06.5 Acceptance — The report distinguishes a blocked request from application access. Tag the run live or replay and record teardown evidence if used. Show the Wazuh lab read and reproduce S11 offline with both sources linked.
 
 **Interview** — What extra evidence would justify an assertion of application impact?
 
@@ -321,9 +340,9 @@ Work in sequence. Each week ends with a demonstration and a short explanation. T
 
 - [ ] W15.1 Freeze the scenario set and expected outcomes before scoring. Keep at least one unseen variant per detection family.
 - [ ] W15.2 Run rules-only and AI-assisted investigations against identical inputs. Record model, prompt, plugin and fixture versions.
-- [ ] W15.3 Test scope isolation, secret redaction, malicious log text, API role checks, timeouts, disabled plugins and audit failure.
+- [ ] W15.3 Test scope isolation, secret redaction, malicious log text, API role checks, timeouts, disabled plugins and audit failure. Check Wazuh outage behavior, cursor recovery, duplicate ingestion and wrong-host rejection.
 - [ ] W15.4 Run dependency, secret and container checks. Review every material issue, fix release blockers and publish the limitations table.
-- [ ] W15.5 Acceptance — All safety tests pass. Report counts for correct, incorrect and unknown results, latency and cost with reproducible commands.
+- [ ] W15.5 Acceptance — All safety tests pass. Report counts for correct, incorrect and unknown results, latency and cost with reproducible commands. S11 passes all three variants and native cloud collection still works with the SIEM disabled.
 
 **Interview** — Which metric would expose an agent that always reports unknown?
 
@@ -333,7 +352,7 @@ Work in sequence. Each week ends with a demonstration and a short explanation. T
 
 - [ ] W16.1 Test a clean clone on a fresh machine or isolated environment. Verify migration, seed, demo, reset and teardown commands.
 - [ ] W16.2 Publish setup, architecture, threat model, ADRs, support matrix, evaluation report and sanitized screenshots in the release branch.
-- [ ] W16.3 Record a five-minute demo and rehearse a provider extension walkthrough. Have a reviewer follow the quick start without coaching.
+- [ ] W16.3 Record a five-minute demo and rehearse a provider extension walkthrough. Have a reviewer follow the quick start without coaching. Show the Wazuh evidence and explain why a matching login alone cannot prove compromise.
 - [ ] W16.4 Review CI, scan release artifacts for secrets, record known gaps and prepare release notes. Tag after review.
 - [ ] W16.5 Acceptance — A reviewer can reproduce the offline flow without cloud credentials, distinguish modes and trace one decision end to end.
 
@@ -375,11 +394,19 @@ Draft → policy checked → awaiting approval → approved → preconditions re
 | S09 | Role change, exposure and later access sharing a resource | Correlate timestamps and identity. State uncertainty about causality |
 | S10 | Valid plan with drift, replay or failed health check | Deny stale writes, apply at most once and escalate failed verification |
 
-S01–S04, S08 and S10 are release demonstrations. S05–S07 and S09 are stretch investigations. Use fixtures for destructive or sensitive conditions. Supply baseline, concerning and incomplete variants where meaningful. Keep labels outside the retrieval index.
+**S11 • Cloud rule change and Wazuh login alert.** Review the two source records manually before comparing the AI summary. Capture the resource-to-agent mapping, time window and source IDs in the case timeline.
+
+| Variant | Expected result |
+|---|---|
+| Same mapped host and login within 10 minutes after the change | Link both observations. Explain the timing without asserting that the change caused the login or that the user was malicious. |
+| Same IP and time but a different mapped host | Keep the records separate. Shared IP alone is insufficient. |
+| Missing host mapping or unavailable endpoint source | Mark the relationship unknown, retain the cloud finding and identify the missing evidence. |
+
+S01–S04, S08, S10 and S11 are release demonstrations. S05–S07 and S09 are stretch investigations. Use fixtures for destructive or sensitive conditions. Supply baseline, concerning and incomplete variants where meaningful. Keep labels outside the retrieval index.
 
 ### Release scorecard
 
-Record fixture revision, commit, configuration, model, date, resource mode, run time and total attempts. Mark unavailable measurements as unmeasured. Use at least 18 labeled cases for the six required scenarios. Keep a holdout variant per family. Repeat model-dependent cases three times when budget permits and report variation. These are small lab results with no production accuracy claim.
+Record fixture revision, commit, configuration, model, date, resource mode, run time and total attempts. Mark unavailable measurements as unmeasured. Use at least 21 labeled cases for the seven required scenarios. Keep a holdout variant per family. Repeat model-dependent cases three times when budget permits and report variation. These are small lab results with no production accuracy claim.
 
 | Check | How to score | Release decision |
 |---|---|---|
@@ -425,7 +452,7 @@ Next smallest action and question for review
 | Time | Show | Explain |
 |---|---|---|
 | 0–1 min | Connect the simulator and inspect the support matrix | How provider contracts isolate cloud differences |
-| 1–2 min | Replay an incident and view the timeline | What evidence establishes and what remains uncertain |
+| 1–2 min | Replay S11 and inspect the cloud and Wazuh timeline | What evidence establishes and what remains uncertain |
 | 2–3 min | Compare the deterministic finding and AI report | How tools, citations and budgets constrain the agent |
 | 3–4 min | Reject a stale plan, approve an updated simulator action | Why the agent cannot authorize itself |
 | 4–5 min | Verify the result and enable an evidence plugin | How to extend the platform and what remains untested |
